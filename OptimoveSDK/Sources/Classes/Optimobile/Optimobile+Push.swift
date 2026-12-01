@@ -584,10 +584,16 @@ class PushHelper {
     }
 
     /// Chaining only covers a delegate the host app installed *before* the SDK. One
-    /// installed afterwards replaces ours outright and the SDK stops seeing notifications
-    /// entirely — until now without leaving a trace. Checking once the current run loop turn
-    /// has drained catches the common case, the assignment happening later in
+    /// installed afterwards takes our place, and unless it forwards the callbacks to the
+    /// delegate it replaced, the SDK stops seeing notifications entirely — until now without
+    /// leaving a trace. Checking once the current run loop turn has drained catches the
+    /// common case, the assignment happening later in
     /// `application(_:didFinishLaunchingWithOptions:)`.
+    ///
+    /// The check is on identity, so it cannot tell a delegate that replaced ours from one
+    /// that wraps ours and forwards to it. The message therefore says what was observed and
+    /// makes manual open tracking conditional: reporting opens for callbacks that are still
+    /// forwarded would count them twice.
     @available(iOS 10, *)
     private func warnIfReplaced(_ delegate: UNUserNotificationCenterDelegate) {
         DispatchQueue.main.async {
@@ -595,7 +601,7 @@ class PushHelper {
                 return
             }
 
-            Logger.warn("UNUserNotificationCenter.current().delegate was replaced after the Optimove SDK was initialized, so the SDK will no longer be notified about push notifications. Either set your delegate before initializing the SDK, so that the SDK can forward to it, or report opens yourself with Optimove.shared.trackOpenMetric(userInfo:).")
+            Logger.warn("UNUserNotificationCenter.current().delegate was replaced after the Optimove SDK was initialized. Unless the new delegate forwards its callbacks to the one it replaced, the SDK will no longer be notified about push notifications. Set your delegate before initializing the SDK, so that the SDK can forward to it. If that is not possible and your delegate does not forward to the SDK's, report opens yourself with Optimove.shared.trackOpenMetric(userInfo:).")
         }
     }
 
