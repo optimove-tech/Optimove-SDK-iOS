@@ -27,10 +27,14 @@ final class AnalyticsHelper {
     ///   caller-controlled file instead of the app/shared-container path resolved by
     ///   `initContext()`. When set, legacy-database migration is skipped since it only
     ///   applies to the real on-device paths. Leave `nil` in production.
-    init(httpClient: KSHttpClient, storeUrlOverride: URL? = nil) {
+    /// - Parameter syncQoS: QoS of the queue events are synced on. Production keeps the
+    ///   default, `.utility`: syncing analytics must not compete with the host app. Tests
+    ///   raise it, because they block on that work, and on a loaded machine utility-QoS
+    ///   work can sit unscheduled for seconds while everything above it runs normally.
+    init(httpClient: KSHttpClient, storeUrlOverride: URL? = nil, syncQoS: DispatchQoS.QoSClass = .utility) {
         analyticsContext = nil
         migrationAnalyticsContext = nil
-        serialQueue = DispatchQueue(label: "com.optimove.optimobile.serial-q", target: .global(qos: .utility))
+        serialQueue = DispatchQueue(label: "com.optimove.optimobile.serial-q", target: .global(qos: syncQoS))
 
         eventsHttpClient = httpClient
 

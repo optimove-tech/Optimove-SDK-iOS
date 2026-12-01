@@ -18,17 +18,17 @@ class AnalyticsHelperTests: XCTestCase {
     override func setUp() {
         super.setUp()
         mockHttpClient = MockKSHttpClient()
-        analyticsHelper = AnalyticsHelper(httpClient: mockHttpClient, storeUrlOverride: Self.inMemoryStoreUrl)
+        analyticsHelper = AnalyticsHelper(httpClient: mockHttpClient, storeUrlOverride: Self.inMemoryStoreUrl, syncQoS: Self.syncQoS)
     }
 
     /// SQLite at `/dev/null` is an in-memory database, private to the coordinator that opens it.
     ///
     /// Each helper gets a fresh, isolated store and there is no file anyone can delete under it.
-    /// The previous per-test files in the temporary directory could be: `tearDown` removed them
-    /// while a helper that had not finished draining still had them open, and
-    /// `CoreDataMigratorTests` empties the whole temporary directory. SQLite then failed with
-    /// `SQLITE_IOERR_VNODE` (6922), which `AnalyticsHelper` only logs, so the test waiting on
-    /// that helper timed out instead of failing with a reason.
+    /// The previous per-test files in the temporary directory could be: when a test timed out,
+    /// `tearDown` removed the file under a helper that was still draining, and
+    /// `CoreDataMigratorTests` empties the whole temporary directory. That helper then logged
+    /// `SQLITE_IOERR_VNODE` (6922) errors into whichever tests ran next, which made one slow
+    /// test look like a broken store.
     ///
     /// Still `NSSQLiteStoreType`, unlike `NSInMemoryStoreType`, so `NSBatchDeleteRequest`
     /// (used to prune sent events) keeps working.
@@ -38,6 +38,15 @@ class AnalyticsHelperTests: XCTestCase {
     /// resolves successfully for arbitrary group identifiers, so the helper would share the
     /// shared-container database between tests.
     static let inMemoryStoreUrl = URL(fileURLWithPath: "/dev/null")
+
+    /// The helper syncs on a utility-QoS queue in production. These tests wait for that sync
+    /// from the main thread, and an `XCTestExpectation` wait does not lend the waiter's
+    /// priority to the work it waits for. On the CI runner, right after the simulator boots,
+    /// utility-QoS threads were measured going unscheduled for up to 7.8 s at a time while
+    /// default and user-interactive threads never stalled, which is how a sync that takes
+    /// milliseconds missed a 10 s timeout. Running the queue above utility takes the tests
+    /// out of that starvation; what they assert does not depend on the QoS.
+    static let syncQoS: DispatchQoS.QoSClass = .userInitiated
 
     override func tearDown()
     {
@@ -145,7 +154,7 @@ class AnalyticsHelperTests: XCTestCase {
     
     func test_failed_network_event_should_be_picked_up_by_subsequent() {
         let mockKSHttpClientSingleFailure = MockKSHttpClientSingleFailure()
-        let analyticsHelper = AnalyticsHelper(httpClient: mockKSHttpClientSingleFailure, storeUrlOverride: Self.inMemoryStoreUrl)
+        let analyticsHelper = AnalyticsHelper(httpClient: mockKSHttpClientSingleFailure, storeUrlOverride: Self.inMemoryStoreUrl, syncQoS: Self.syncQoS)
 
         // The second event has to be tracked after the first send has actually failed, otherwise
         // there is nothing for it to pick up. The mock says when that happened instead of the test
@@ -217,7 +226,7 @@ class AnalyticsHelperAuthTests: XCTestCase {
         // Isolate from prior runs: leftover USER_ID can corrupt expectations.
         KeyValPersistenceHelper.removeObject(forKey: OptimobileUserDefaultsKey.USER_ID.rawValue)
         mockHttpClient = MockKSHttpClient()
-        analyticsHelper = AnalyticsHelper(httpClient: mockHttpClient, storeUrlOverride: AnalyticsHelperTests.inMemoryStoreUrl)
+        analyticsHelper = AnalyticsHelper(httpClient: mockHttpClient, storeUrlOverride: AnalyticsHelperTests.inMemoryStoreUrl, syncQoS: AnalyticsHelperTests.syncQoS)
     }
 
     override func tearDown() {
