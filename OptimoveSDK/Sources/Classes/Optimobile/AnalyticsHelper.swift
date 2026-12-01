@@ -30,7 +30,7 @@ final class AnalyticsHelper {
     /// - Parameter syncQoS: QoS of the queue events are synced on. Production keeps the
     ///   default, `.utility`: syncing analytics must not compete with the host app. Tests
     ///   raise it, because they block on that work, and on a loaded machine utility-QoS
-    ///   work can sit unscheduled for seconds while everything above it runs normally.
+    ///   work can sit unscheduled for a long time while higher-QoS work keeps running.
     init(httpClient: KSHttpClient, storeUrlOverride: URL? = nil, syncQoS: DispatchQoS.QoSClass = .utility) {
         analyticsContext = nil
         migrationAnalyticsContext = nil

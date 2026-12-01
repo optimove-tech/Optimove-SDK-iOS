@@ -13,7 +13,7 @@ class AnalyticsHelperTests: XCTestCase {
     
     var mockHttpClient: MockKSHttpClient!
     var analyticsHelper: AnalyticsHelper!
-    var longTimeoutInSeconds = 10.0
+    var longTimeoutInSeconds = AnalyticsHelperTests.timeout
 
     override func setUp() {
         super.setUp()
@@ -41,12 +41,18 @@ class AnalyticsHelperTests: XCTestCase {
 
     /// The helper syncs on a utility-QoS queue in production. These tests wait for that sync
     /// from the main thread, and an `XCTestExpectation` wait does not lend the waiter's
-    /// priority to the work it waits for. On the CI runner, right after the simulator boots,
-    /// utility-QoS threads were measured going unscheduled for up to 7.8 s at a time while
-    /// default and user-interactive threads never stalled, which is how a sync that takes
-    /// milliseconds missed a 10 s timeout. Running the queue above utility takes the tests
-    /// out of that starvation; what they assert does not depend on the QoS.
-    static let syncQoS: DispatchQoS.QoSClass = .userInitiated
+    /// priority to the work it waits for. Heartbeat threads in the test process on the CI
+    /// runner measured utility-QoS threads going unscheduled for up to 85 s at a time and
+    /// default-QoS threads for up to 16 s, while user-interactive ones never stalled. That is
+    /// how a sync that takes milliseconds missed its timeout. The tests therefore run the
+    /// queue at the one level that was not seen to stall; what they assert does not depend
+    /// on the QoS.
+    static let syncQoS: DispatchQoS.QoSClass = .userInteractive
+
+    /// Generous on purpose. A passing test returns as soon as its expectation is fulfilled, so
+    /// the bound only costs time when something is actually wrong, and it has to outlast the
+    /// scheduling stalls described above rather than race them.
+    static let timeout: TimeInterval = 60
 
     override func tearDown()
     {
@@ -117,7 +123,7 @@ class AnalyticsHelperTests: XCTestCase {
         let helper = analyticsHelper!
 
         for i in 1...numberOfEvents - 1 {
-            DispatchQueue.global().async {
+            DispatchQueue.global(qos: Self.syncQoS).async {
                 helper.trackEvent(eventType: "immediate_event\(i)", atTime: Date(), properties: nil, immediateFlush: true) { _ in
                     backgroundEventsDelivered.fulfill()
                 }
@@ -219,7 +225,7 @@ class AnalyticsHelperAuthTests: XCTestCase {
 
     var mockHttpClient: MockKSHttpClient!
     var analyticsHelper: AnalyticsHelper!
-    var longTimeoutInSeconds = 10.0
+    var longTimeoutInSeconds = AnalyticsHelperTests.timeout
 
     override func setUp() {
         super.setUp()
