@@ -45,8 +45,12 @@ class AnalyticsHelperTests: XCTestCase {
     /// runner measured utility-QoS threads going unscheduled for up to 85 s at a time and
     /// default-QoS threads for up to 16 s, while user-interactive ones never stalled. That is
     /// how a sync that takes milliseconds missed its timeout. The tests therefore run the
-    /// queue at the one level that was not seen to stall; what they assert does not depend
-    /// on the QoS.
+    /// sync queue at the one level that was not seen to stall; what they assert does not
+    /// depend on the QoS.
+    ///
+    /// This covers the sync only. Saving the event happens before it, on the Core Data
+    /// context's own queue, whose QoS the helper does not set; that step is covered by the
+    /// timeout below.
     static let syncQoS: DispatchQoS.QoSClass = .userInteractive
 
     /// Generous on purpose. A passing test returns as soon as its expectation is fulfilled, so
