@@ -4,7 +4,8 @@ import UIKit
 import WebKit
 
 protocol OverlayMessagingPresenterDelegate: AnyObject {
-    func onMessageClosed(_ message: OverlayMessagingMessage)
+    /// `reason` is `.actioned` or `.dismissed`; failures go to `onViewError`.
+    func onMessageClosed(_ message: OverlayMessagingMessage, reason: OverlayCloseReason)
     func onEvents(_ message: OverlayMessagingMessage, events: [OverlayMessagingRendererEvent])
     func onViewError(_ message: OverlayMessagingMessage)
     func onAction(_ message: OverlayMessagingMessage, action: OverlayAction)
@@ -19,10 +20,12 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
     private var frame: UIView?
     private var window: UIWindow?
     private var webViewReady = false
-    
+    private var hidden = false
+
     private var contentController: WKUserContentController?
     
     private var currentMessage: OverlayMessagingMessage
+    private var currentActioned = false
     private weak var delegate: OverlayMessagingPresenterDelegate?
     private let urlBuilder: UrlBuilder
 
@@ -41,9 +44,15 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
     func showMessage(_ message: OverlayMessagingMessage) {
         guard message.id != currentMessage.id else { return }
         currentMessage = message
+        currentActioned = false
         sendCurrentMessageToClient()
     }
     
+    func setHidden(_ hidden: Bool) {
+        self.hidden = hidden
+        applyVisibility()
+    }
+
     func dispose() {
         destroyViews()
     }
@@ -52,13 +61,16 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
     
     private func initViews() {
         guard let url = try? urlBuilder.urlForService(.iar) else {
-            Logger.error("Failed to resolve IAR service URL, deferring overlay messaging presentation")
+            Logger.error("Failed to resolve IAR service URL, overlay messaging presentation failed")
+            // Report asynchronously: we are still inside init, before the delegate holds this presenter.
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.delegate?.onViewError(self.currentMessage)
+            }
             return
         }
         window = UIWindow(frame: UIScreen.main.bounds)
         window!.windowLevel = UIWindow.Level.alert
-        window!.rootViewController = UIViewController()
-        
 #if swift(>=5.1)
         if #available(iOS 13.0, *) {
             window?.windowScene = UIApplication.shared
@@ -67,12 +79,14 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
         }
 #endif
         
+        window!.rootViewController = HostSnapshotViewController(for: window!)
+        
         let frame = UIView(frame: window!.frame)
         self.frame = frame
         frame.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         frame.backgroundColor = .clear
         
-        window!.isHidden = false
+        applyVisibility()
         window!.rootViewController!.view = frame
         
         contentController = WKUserContentController()
@@ -128,6 +142,12 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
         frame.bringSubviewToFront(loadingSpinner)
     }
     
+    private func applyVisibility() {
+        guard let window = window else { return }
+        window.isHidden = hidden
+        window.isUserInteractionEnabled = !hidden
+    }
+
     private func destroyViews() {
         contentController?.removeScriptMessageHandler(forName: "inAppHost")
         contentController = nil
@@ -190,7 +210,7 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
         case "MESSAGE_OPENED":
             loadingSpinner?.stopAnimating()
         case "MESSAGE_CLOSED":
-            delegate?.onMessageClosed(currentMessage)
+            delegate?.onMessageClosed(currentMessage, reason: currentActioned ? .actioned : .dismissed)
         case "COMMAND":
             handleCommand(body["data"])
         case "PRESENTATION_ERROR":
@@ -262,6 +282,7 @@ final class OverlayMessagingPresenter: NSObject, WKScriptMessageHandler, WKNavig
                       let urlString = actionData["url"] as? String
                 else { continue }
 
+                currentActioned = true
                 delegate?.onAction(currentMessage, action: .linkAction(LinkActionPayload(url: urlString)))
             default:
                 break

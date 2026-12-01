@@ -1,5 +1,5 @@
 SCHEME="UnitTests"
 PROJECT="Optimove.xcodeproj"
 SDK="iphonesimulator"
-DEVICE_NAME="iPhone 15"
+DEVICE_NAME="iPhone 16"
 CONFIGURATION="Debug"
