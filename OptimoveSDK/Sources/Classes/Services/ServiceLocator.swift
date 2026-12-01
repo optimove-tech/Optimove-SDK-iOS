@@ -127,13 +127,15 @@ final class ServiceLocator {
         )
     }
 
-    /// URLSession will not store a response larger than roughly 5% of its cache
-    /// capacity. `URLCache.shared` has a 10 MB disk capacity, i.e. a ~500 KB ceiling,
-    /// and the tenant configuration decodes to more than that. It was therefore never
-    /// cached, so no validator was ever kept, no conditional request was ever sent,
-    /// and the whole file was downloaded again on every launch. A dedicated cache with
-    /// a higher capacity keeps the entry, letting URLSession revalidate with
-    /// `If-None-Match` and serve from disk while the response is fresh.
+    /// URLSession will not store a response whose body (the bytes received, not the
+    /// decoded model) is larger than roughly 5% of the cache's disk capacity. The
+    /// capacity of `URLCache.shared` depends on the OS version and on whatever the
+    /// host app configured, and is commonly small enough that the tenant configuration
+    /// response does not fit. When it doesn't, it is never cached, no validator is
+    /// kept, no conditional request is sent, and the whole file is downloaded again
+    /// on every launch. A dedicated cache with a known, larger capacity keeps the
+    /// entry, letting URLSession revalidate with `If-None-Match` and serve from disk
+    /// while the response is fresh.
     ///
     /// Scoped to configuration networking so nothing else changes caching behaviour,
     /// and deliberately not `URLCache.shared`, which belongs to the host app.
