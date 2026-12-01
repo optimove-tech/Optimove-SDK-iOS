@@ -3,6 +3,7 @@
 ## 6.13.1
 
 - Fix: expired in-app messages could still be shown if they were queued for presentation before they expired (e.g. several "show immediately" messages arrive while the app is backgrounded, then the user returns past their expiry). Queued messages are now re-checked for expiry before each presentation, and an expired message still on screen is removed when the app becomes active. Messages opened from the inbox are unaffected.
+- Fix: an in-app interceptor decision made after the presentation queue was reset (a consent or user change while the decision was pending) is now ignored. Previously `show()` could present the stale message and crash the next time messages were queued.
 
 ## 6.13.0
 

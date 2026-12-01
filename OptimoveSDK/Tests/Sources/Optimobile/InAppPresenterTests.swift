@@ -13,6 +13,51 @@ final class InAppPresenterTests: XCTestCase {
         presenter = InAppPresenter(displayMode: .paused, urlBuilder: UrlBuilder(storage: KeyValPersistenceHelper.self))
     }
 
+    override func tearDown() {
+        OptimoveInApp._inAppMessageInterceptor = nil
+        super.tearDown()
+    }
+
+    private final class CapturingInterceptor: InAppMessageInterceptor {
+        private(set) var decisions: [InAppMessageInterceptorDecision] = []
+
+        func processMessage(data _: [String: Any]?, decision: InAppMessageInterceptorDecision) {
+            decisions.append(decision)
+        }
+
+        func getTimeoutMs() -> Int {
+            60000
+        }
+    }
+
+    private func interceptPresentation() -> CapturingInterceptor {
+        let interceptor = CapturingInterceptor()
+        OptimoveInApp.setInAppMessageInterceptor(interceptor)
+        presenter.urlBuilder.runtimeUrlsMap = [:]
+        presenter.setDisplayMode(.automatic)
+        return interceptor
+    }
+
+    private func showFirstMessageAfterCancel(_ interceptor: CapturingInterceptor) {
+        presenter.queueMessagesForPresentation(messages: [message(id: 1, expiresAt: nil)], tickleIds: NSOrderedSet())
+        presenter.cancelCurrentPresentationQueue(waitForViewCleanup: true)
+        interceptor.decisions[0].show()
+        drainMainQueue()
+    }
+
+    private func drainMainQueue() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1)
+    }
+
+    private func currentMessageId() -> Int64? {
+        let current = Mirror(reflecting: presenter!).children
+            .first { $0.label == "currentMessage" }?
+            .value as? InAppMessage
+        return current?.id
+    }
+
     private static let messageEntityDescription: NSEntityDescription = {
         let entity = NSEntityDescription()
         entity.name = "Message"
@@ -117,5 +162,46 @@ final class InAppPresenterTests: XCTestCase {
         presenter.queueMessagesForPresentation(messages: [message(id: 1, expiresAt: nil)], tickleIds: NSOrderedSet())
 
         XCTAssertEqual(queuedIds(), [1])
+    }
+
+    func testShowDecisionMadeAfterCancelIsIgnored() {
+        let interceptor = interceptPresentation()
+
+        showFirstMessageAfterCancel(interceptor)
+
+        XCTAssertNil(currentMessageId())
+    }
+
+    func testExpiredBatchAfterStaleShowDecisionLeavesQueueEmpty() {
+        let interceptor = interceptPresentation()
+        showFirstMessageAfterCancel(interceptor)
+
+        presenter.queueMessagesForPresentation(messages: [message(id: 2, expiresAt: hoursFromNow(-1))], tickleIds: NSOrderedSet())
+
+        XCTAssertEqual(queuedIds(), [])
+    }
+
+    func testLiveMessageAfterStaleShowDecisionIsOfferedToInterceptor() {
+        let interceptor = interceptPresentation()
+        showFirstMessageAfterCancel(interceptor)
+
+        presenter.queueMessagesForPresentation(messages: [message(id: 2, expiresAt: nil)], tickleIds: NSOrderedSet())
+
+        XCTAssertEqual(queuedIds(), [2])
+        XCTAssertEqual(interceptor.decisions.count, 2)
+    }
+
+    func testPostponeDecisionMadeAfterCancelLeavesShownMessageAlone() {
+        let interceptor = interceptPresentation()
+        presenter.queueMessagesForPresentation(messages: [message(id: 1, expiresAt: nil)], tickleIds: NSOrderedSet())
+        presenter.cancelCurrentPresentationQueue(waitForViewCleanup: true)
+        presenter.queueMessagesForPresentation(messages: [message(id: 2, expiresAt: nil)], tickleIds: NSOrderedSet())
+        interceptor.decisions[1].show()
+        drainMainQueue()
+
+        interceptor.decisions[0].postpone()
+        drainMainQueue()
+
+        XCTAssertEqual(currentMessageId(), 2)
     }
 }

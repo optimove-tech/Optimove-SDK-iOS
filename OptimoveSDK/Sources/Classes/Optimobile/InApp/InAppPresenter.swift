@@ -22,6 +22,7 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var window: UIWindow?
     private var webViewReady = false
     private var interceptionInProgress = false
+    private var interceptionGeneration = 0
 
     private var contentController: WKUserContentController?
 
@@ -156,9 +157,10 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
             }
         }
 
-        let notShowingCurrentTickle = currentMessage != nil
-            && currentMessage!.id != (messageQueue[0] as! InAppMessage).id
-            && (messageQueue[0] as! InAppMessage).id == pendingTickleIds[0] as! Int64
+        var notShowingCurrentTickle = false
+        if let current = currentMessage, let head = messageQueue.firstObject as? InAppMessage {
+            notShowingCurrentTickle = current.id != head.id && head.id == pendingTickleIds.firstObject as? Int64
+        }
 
         let queueNotEmptyAndNotShowingAnything = currentMessage == nil && messageQueue.count > 0
 
@@ -251,6 +253,7 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
         pendingTickleIds.removeAllObjects()
         currentMessage = nil
         interceptionInProgress = false
+        interceptionGeneration += 1
 
         if waitForViewCleanup == true {
             self.destroyViews()
@@ -518,15 +521,21 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private func applyMessageInterception(_ message: InAppMessage, interceptor: InAppMessageInterceptor) {
         assertOnMainThread()
 
+        interceptionGeneration += 1
+        let generation = interceptionGeneration
+
         let decision = InterceptionDecision(
             onShow: { [weak self] in
-                self?.handleShowDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handleShowDecision(for: message)
             },
             onSuppress: { [weak self] in
-                self?.handleSuppressDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handleSuppressDecision(for: message)
             },
             onPostpone: { [weak self] in
-                self?.handlePostponeDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handlePostponeDecision(for: message)
             }
         )
 
