@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 6.15.2
+
+- Fix `stopDispatchTimer()` starting the dispatch timer instead of stopping it when called off the main thread.
+
 ## 6.15.1
 
 - Fix the CocoaPods build of `OptimoveSDK` failing on `UNAuthorizationStatus.provisional` (iOS 11 deployment target). `OptimoveSDK` 6.15.0 was not published to CocoaPods; use 6.15.1.
