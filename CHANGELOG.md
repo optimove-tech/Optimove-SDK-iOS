@@ -3,6 +3,7 @@
 
 ## 6.15.2
 
+- Fix `stopDispatchTimer()` starting the dispatch timer instead of stopping it when called off the main thread.
 - Fix a crash when parsing a notification payload that carries `k.message` without a well-formed `data.id`. The payload is now treated as not belonging to the SDK and forwarded to the host app's delegate, as any other unrecognised notification is.
 
 ## 6.15.1
