@@ -4,6 +4,7 @@
 ## 6.15.2
 
 - Fix the tenant configuration being downloaded in full on every launch. It exceeded the size `URLSession` will store in `URLCache.shared`, so it was never cached and never revalidated. Configuration networking now uses its own cache with a larger capacity, and the response is served from disk while fresh or revalidated with `If-None-Match`.
+- Fix `stopDispatchTimer()` starting the dispatch timer instead of stopping it when called off the main thread.
 
 ## 6.15.1
 
