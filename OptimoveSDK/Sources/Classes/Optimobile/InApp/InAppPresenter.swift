@@ -22,6 +22,7 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private var window: UIWindow?
     private var webViewReady = false
     private var interceptionInProgress = false
+    private var interceptionGeneration = 0
 
     private var contentController: WKUserContentController?
 
@@ -113,11 +114,15 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
 
         for message in messages {
-            if messageQueue.contains(message) {
+            let existingIndex = messageQueue.index(of: message)
+            if existingIndex != NSNotFound {
+                (messageQueue[existingIndex] as! InAppMessage).expiresAt = message.expiresAt
                 continue
             }
             messageQueue.add(message)
         }
+
+        removeExpiredMessages()
 
         for tickleId in tickleIds {
             if pendingTickleIds.contains(tickleId) {
@@ -152,9 +157,10 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
             }
         }
 
-        let notShowingCurrentTickle = currentMessage != nil
-            && currentMessage!.id != (messageQueue[0] as! InAppMessage).id
-            && (messageQueue[0] as! InAppMessage).id == pendingTickleIds[0] as! Int64
+        var notShowingCurrentTickle = false
+        if let current = currentMessage, let head = messageQueue.firstObject as? InAppMessage {
+            notShowingCurrentTickle = current.id != head.id && head.id == pendingTickleIds.firstObject as? Int64
+        }
 
         let queueNotEmptyAndNotShowingAnything = currentMessage == nil && messageQueue.count > 0
 
@@ -171,6 +177,8 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     private func presentFromQueue_onMain() {
         assertOnMainThread()
+
+        removeExpiredMessages()
 
         if messageQueue.count == 0 || displayMode == .paused {
             self.destroyViews()
@@ -211,6 +219,29 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
         cleanupMessageAndAdvance(message)
     }
 
+    private func removeExpiredMessages() {
+        assertOnMainThread()
+
+        if interceptionInProgress {
+            return
+        }
+
+        let expired = messageQueue.compactMap { $0 as? InAppMessage }.filter { $0.isExpired() }
+        if expired.isEmpty {
+            return
+        }
+
+        messageQueue.removeObjects(in: expired)
+        for message in expired {
+            pendingTickleIds.remove(message.id)
+        }
+
+        if let shown = currentMessage, expired.contains(shown) {
+            destroyViews()
+            currentMessage = nil
+        }
+    }
+
     func cancelCurrentPresentationQueue(waitForViewCleanup: Bool) {
         ensureMain { self.cancelCurrentPresentationQueue_onMain(waitForViewCleanup: waitForViewCleanup) }
     }
@@ -222,6 +253,7 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
         pendingTickleIds.removeAllObjects()
         currentMessage = nil
         interceptionInProgress = false
+        interceptionGeneration += 1
 
         if waitForViewCleanup == true {
             self.destroyViews()
@@ -489,15 +521,21 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
     private func applyMessageInterception(_ message: InAppMessage, interceptor: InAppMessageInterceptor) {
         assertOnMainThread()
 
+        interceptionGeneration += 1
+        let generation = interceptionGeneration
+
         let decision = InterceptionDecision(
             onShow: { [weak self] in
-                self?.handleShowDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handleShowDecision(for: message)
             },
             onSuppress: { [weak self] in
-                self?.handleSuppressDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handleSuppressDecision(for: message)
             },
             onPostpone: { [weak self] in
-                self?.handlePostponeDecision(for: message)
+                guard let self = self, self.interceptionGeneration == generation else { return }
+                self.handlePostponeDecision(for: message)
             }
         )
 
@@ -514,12 +552,7 @@ final class InAppPresenter: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
         let data = message.data as? [String: Any]
         
-        do {
-            interceptor.processMessage(data: data, decision: decision)
-        } catch {
-            Logger.error("Error in message interceptor: \(error.localizedDescription)")
-            decision.suppress()
-        }
+        interceptor.processMessage(data: data, decision: decision)
     }
 
     private func handleShowDecision(for message: InAppMessage) {

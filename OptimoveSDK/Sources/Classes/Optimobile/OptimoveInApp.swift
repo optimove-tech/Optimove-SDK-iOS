@@ -77,7 +77,7 @@ public typealias InboxSummaryBlock = (InAppInboxSummary?) -> Void
 
 public enum OptimoveInApp {
     private static var _inboxUpdatedHandlerBlock: InboxUpdatedHandlerBlock?
-    private static var _inAppMessageInterceptor: InAppMessageInterceptor?
+    static var _inAppMessageInterceptor: InAppMessageInterceptor?
 
     public static func updateConsent(forUser consentGiven: Bool) {
         if Optimobile.inAppConsentStrategy != InAppConsentStrategy.explicitByUser {
