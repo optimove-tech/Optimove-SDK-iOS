@@ -3,6 +3,7 @@
 
 ## 6.15.2
 
+- Fix the tenant configuration being downloaded in full on every launch. It exceeded the size `URLSession` will store in `URLCache.shared`, so it was never cached and never revalidated. Configuration networking now uses its own cache with a larger capacity, and the response is served from disk while fresh or revalidated with `If-None-Match`.
 - Fix `stopDispatchTimer()` starting the dispatch timer instead of stopping it when called off the main thread.
 - Fix a crash when parsing a notification payload that carries `k.message` without a well-formed `data.id`. The payload is now treated as not belonging to the SDK and forwarded to the host app's delegate, as any other unrecognised notification is.
 

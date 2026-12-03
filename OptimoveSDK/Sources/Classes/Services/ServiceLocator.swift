@@ -127,9 +127,34 @@ final class ServiceLocator {
         )
     }
 
+    /// URLSession will not store a response whose body (the bytes received, not the
+    /// decoded model) is larger than roughly 5% of the cache's disk capacity. The
+    /// capacity of `URLCache.shared` depends on the OS version and on whatever the
+    /// host app configured, and is commonly small enough that the tenant configuration
+    /// response does not fit. When it doesn't, it is never cached, no validator is
+    /// kept, no conditional request is sent, and the whole file is downloaded again
+    /// on every launch. A dedicated cache with a known, larger capacity keeps the
+    /// entry, letting URLSession revalidate with `If-None-Match` and serve from disk
+    /// while the response is fresh.
+    ///
+    /// Scoped to configuration networking so nothing else changes caching behaviour,
+    /// and deliberately not `URLCache.shared`, which belongs to the host app.
+    ///
+    /// `static`, because `networkingFactory()` returns a new instance per call and the
+    /// cache has to outlive them to be of any use.
+    static let configurationURLCache = URLCache(
+        memoryCapacity: 2 << 20,
+        diskCapacity: 20 << 20,
+        diskPath: "com.optimove.configuration-cache"
+    )
+
     func networkingFactory() -> NetworkingFactory {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = ServiceLocator.configurationURLCache
+        configuration.requestCachePolicy = .useProtocolCachePolicy
+
         return NetworkingFactory(
-            networkClient: NetworkClientImpl(),
+            networkClient: NetworkClientImpl(configuration: configuration),
             requestBuilderFactory: NetworkRequestBuilderFactory(
                 serviceLocator: self
             )
