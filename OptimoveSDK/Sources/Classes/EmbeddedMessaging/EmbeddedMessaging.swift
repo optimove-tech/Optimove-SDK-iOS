@@ -468,9 +468,10 @@ public class EmbeddedMessagesService {
             URLQueryItem(name: "CustomerId", value: customerId),
             URLQueryItem(name: "VisitorId", value: visitorId),
             URLQueryItem(name: "TenantId", value: tenantId),
-            URLQueryItem(name: "BrandId", value: brandId)
+            URLQueryItem(name: "BrandId", value: brandId),
+            URLQueryItem(name: "LocalTime", value: String(timeZone.secondsFromGMT() / 60))
         ]
-        
+
         let baseURL = URL(string: "https://optimobile-inbox-srv-\(region).optimove.net")!
         let path = "/api/v2/embedded-messages/get"
 
