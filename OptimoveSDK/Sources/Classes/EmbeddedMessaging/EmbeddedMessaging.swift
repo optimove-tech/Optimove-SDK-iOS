@@ -454,12 +454,13 @@ public class EmbeddedMessagesService {
     
     
     // MARK: - Create Get Messages Request
-    private func createGetEmbeddedMessagesRequest(
+    internal func createGetEmbeddedMessagesRequest(
         customerId: String,
         visitorId: String,
         config: EmbeddedMessagingConfig,
         containers: [ContainerRequestOptions]? = nil,
-        jwt: String? = nil
+        jwt: String? = nil,
+        timeZone: TimeZone = .autoupdatingCurrent
     ) throws -> NetworkRequest {
         
         let (region, brandId, tenantId) = getConfigValues(from: config)
