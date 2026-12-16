@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import OptimoveSDK
 
@@ -62,5 +63,72 @@ final class SessionHelperTests: XCTestCase {
         helper.sessionDidEnd()
 
         wait(for: [completionFired], timeout: timeoutInSeconds)
+    }
+
+    // MARK: Idle timeout
+
+    // The idle timeout used to fire on a background queue and clear its own reference there
+    // while the main thread replaced or cleared it. It now runs on the main queue, where the
+    // lifecycle notifications arrive, so the two can no longer overlap.
+
+    func test_idleTimeout_endsTheSessionOnTheMainThread() {
+        let sessionEnded = expectation(description: "session ended by the idle timeout")
+        let helper = makeHelper(trackBackground: { _, _ in
+            XCTAssertTrue(Thread.isMainThread)
+            sessionEnded.fulfill()
+        })
+
+        post(UIApplication.didBecomeActiveNotification)
+        post(UIApplication.willResignActiveNotification)
+
+        withExtendedLifetime(helper) {
+            wait(for: [sessionEnded], timeout: timeoutInSeconds)
+        }
+    }
+
+    // The timeout is due at once, but it runs on the main queue, so it can't start until the
+    // test yields to wait(). By then becoming active has cancelled it, and it must never run.
+    func test_becomingActiveBeforeTheTimeout_cancelsIt() {
+        let sessionEnded = expectation(description: "session ended by the idle timeout")
+        sessionEnded.isInverted = true
+        let helper = makeHelper(trackBackground: { _, _ in sessionEnded.fulfill() })
+
+        post(UIApplication.didBecomeActiveNotification)
+        post(UIApplication.willResignActiveNotification)
+        post(UIApplication.didBecomeActiveNotification)
+
+        withExtendedLifetime(helper) {
+            wait(for: [sessionEnded], timeout: 0.5)
+        }
+    }
+
+    // Becoming inactive again replaces the pending timeout, so only the new one is left for
+    // becoming active to cancel.
+    func test_newTimeout_cancelsThePendingOne() {
+        let sessionEnded = expectation(description: "session ended by the idle timeout")
+        sessionEnded.isInverted = true
+        let helper = makeHelper(trackBackground: { _, _ in sessionEnded.fulfill() })
+
+        post(UIApplication.didBecomeActiveNotification)
+        post(UIApplication.willResignActiveNotification)
+        post(UIApplication.willResignActiveNotification)
+        post(UIApplication.didBecomeActiveNotification)
+
+        withExtendedLifetime(helper) {
+            wait(for: [sessionEnded], timeout: 0.5)
+        }
+    }
+
+    private func makeHelper(trackBackground: @escaping (Date, @escaping SyncCompletedBlock) -> Void) -> SessionHelper {
+        let helper = SessionHelper(sessionIdleTimeout: 0,
+                                   trackForeground: {},
+                                   checkNotificationEnablement: {},
+                                   trackBackground: trackBackground)
+        helper.initialize()
+        return helper
+    }
+
+    private func post(_ name: Notification.Name) {
+        NotificationCenter.default.post(name: name, object: nil)
     }
 }
