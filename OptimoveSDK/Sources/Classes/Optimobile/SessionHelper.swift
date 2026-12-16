@@ -3,40 +3,12 @@
 import Foundation
 import UIKit
 
-class SessionIdleTimer {
-    private let helper: SessionHelper
-    private var invalidationLock: DispatchSemaphore
-    private var invalidated: Bool
-
-    init(_ helper: SessionHelper, timeout: UInt) {
-        invalidationLock = DispatchSemaphore(value: 1)
-        invalidated = false
-        self.helper = helper
-
-        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(Int(timeout))) {
-            self.invalidationLock.wait()
-
-            if self.invalidated {
-                self.invalidationLock.signal()
-                return
-            }
-
-            self.invalidationLock.signal()
-            helper.sessionDidEnd()
-        }
-    }
-
-    func invalidate() {
-        invalidationLock.wait()
-        invalidated = true
-        invalidationLock.signal()
-    }
-}
-
 class SessionHelper {
     private var startNewSession: Bool
     private var becameInactiveAt: Date?
-    private var sessionIdleTimer: SessionIdleTimer?
+    // Runs on the main queue, where the lifecycle notifications arrive, so the timeout and the
+    // lifecycle handlers never touch this state at the same time.
+    private var sessionIdleTimer: DispatchWorkItem?
     private var bgTask: UIBackgroundTaskIdentifier
     private var sessionIdleTimeout: UInt
     private let trackBackground: (Date, @escaping SyncCompletedBlock) -> Void
@@ -91,7 +63,7 @@ class SessionHelper {
         }
 
         if sessionIdleTimer != nil {
-            sessionIdleTimer?.invalidate()
+            sessionIdleTimer?.cancel()
             sessionIdleTimer = nil
         }
 
@@ -104,7 +76,12 @@ class SessionHelper {
     @objc private func appBecameInactive() {
         becameInactiveAt = Date()
 
-        sessionIdleTimer = SessionIdleTimer(self, timeout: sessionIdleTimeout)
+        sessionIdleTimer?.cancel()
+        let timer = DispatchWorkItem { [weak self] in
+            self?.sessionDidEnd()
+        }
+        sessionIdleTimer = timer
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Int(sessionIdleTimeout)), execute: timer)
     }
 
     @objc private func appBecameBackground() {
@@ -124,7 +101,7 @@ class SessionHelper {
         }
 
         if sessionIdleTimer != nil {
-            sessionIdleTimer?.invalidate()
+            sessionIdleTimer?.cancel()
             sessionDidEnd()
         }
     }
