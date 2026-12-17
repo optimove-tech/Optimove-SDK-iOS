@@ -8,6 +8,7 @@
 - Fix a crash when parsing a notification payload that carries `k.message` without a well-formed `data.id`. The payload is now treated as not belonging to the SDK and forwarded to the host app's delegate, as any other unrecognised notification is.
 - Fix blurry push notification images on Retina screens. The notification service extension requested images from the media resizer at the screen width in points, but the resizer treats the width as pixels, so a 393 pt wide @3x screen got a 393 px wide image that was upscaled about three times. The width is now the screen width multiplied by the screen scale (1179 px in that example). Full `http(s)://` image URLs are not resized and are unaffected.
 - The notification service extension now stops downloading a push image after 20 seconds. Before, a slow download could outlast the time iOS gives the extension, and iOS then showed the notification without its action buttons and badge. Now the notification is shown with them, without the image.
+- Fix an `EXC_BAD_ACCESS` crash in session tracking. The session idle timeout fired on a background queue and cleared its own reference there while the main thread could replace or clear the same reference, which could release it twice. The timeout now runs on the main queue, where the app lifecycle notifications arrive, and is cancelled when the app becomes active or becomes inactive again.
 
 ## 6.15.1
 
