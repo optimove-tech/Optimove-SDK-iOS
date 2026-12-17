@@ -6,6 +6,8 @@
 - Fix the tenant configuration being downloaded in full on every launch. It exceeded the size `URLSession` will store in `URLCache.shared`, so it was never cached and never revalidated. Configuration networking now uses its own cache with a larger capacity, and the response is served from disk while fresh or revalidated with `If-None-Match`.
 - Fix `stopDispatchTimer()` starting the dispatch timer instead of stopping it when called off the main thread.
 - Fix a crash when parsing a notification payload that carries `k.message` without a well-formed `data.id`. The payload is now treated as not belonging to the SDK and forwarded to the host app's delegate, as any other unrecognised notification is.
+- Fix blurry push notification images on Retina screens. The notification service extension requested images from the media resizer at the screen width in points, but the resizer treats the width as pixels, so a 393 pt wide @3x screen got a 393 px wide image that was upscaled about three times. The width is now the screen width multiplied by the screen scale (1179 px in that example). Full `http(s)://` image URLs are not resized and are unaffected.
+- The notification service extension now stops downloading a push image after 20 seconds. Before, a slow download could outlast the time iOS gives the extension, and iOS then showed the notification without its action buttons and badge. Now the notification is shown with them, without the image.
 
 ## 6.15.1
 

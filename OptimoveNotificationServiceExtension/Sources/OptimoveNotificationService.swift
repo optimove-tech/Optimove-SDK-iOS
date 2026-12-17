@@ -123,7 +123,8 @@ public class OptimoveNotificationService {
         guard let picUrlNonNull = pictureUrl else { return }
 
         let picExtension = getPictureExtension(picUrlNonNull)
-        let url = MediaHelper.getCompletePictureUrl(pictureUrl: picUrlNonNull as String, width: UInt(floor(UIScreen.main.bounds.size.width)))
+        let width = getPictureWidthInPixels(screenWidth: UIScreen.main.bounds.size.width, scale: UIScreen.main.scale)
+        let url = MediaHelper.getCompletePictureUrl(pictureUrl: picUrlNonNull as String, width: width)
 
         dispatchGroup.enter()
 
@@ -133,6 +134,21 @@ public class OptimoveNotificationService {
             }
             dispatchGroup.leave()
         })
+    }
+
+    /// The media resizer takes the width in pixels, while screen bounds are in points.
+    internal class func getPictureWidthInPixels(screenWidth: CGFloat, scale: CGFloat) -> UInt {
+        return UInt(floor(screenWidth * scale))
+    }
+
+    /// iOS gives the extension about 30 seconds. If that runs out, iOS shows the notification as it arrived,
+    /// without the action buttons and badge set here, so the image download gives up well before then.
+    internal static let imageDownloadTimeout: TimeInterval = 20
+
+    internal class func getImageDownloadConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForResource = imageDownloadTimeout
+        return configuration
     }
 
     internal class func getPictureExtension(_ pictureUrl: String?) -> String? {
@@ -149,7 +165,7 @@ public class OptimoveNotificationService {
     }
 
     private class func loadAttachment(_ url: URL, withExtension pictureExtension: String?, completionHandler: @escaping (UNNotificationAttachment?) -> Void) {
-        let session = URLSession(configuration: URLSessionConfiguration.default)
+        let session = URLSession(configuration: getImageDownloadConfiguration())
 
         (session.downloadTask(with: url, completionHandler: { temporaryFileLocation, response, error in
             if error != nil {

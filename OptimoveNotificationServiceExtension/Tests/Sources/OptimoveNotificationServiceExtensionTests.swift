@@ -117,4 +117,40 @@ final class OptimoveNotificationServiceExtensionTests: XCTestCase {
         // Then
         XCTAssertEqual(fileExtension, ".jpeg")
     }
+
+    // MARK: - getPictureWidthInPixels Tests
+
+    func testGetPictureWidthInPixels_at3x() {
+        // Given a 393 pt wide screen at @3x
+        let width = OptimoveNotificationService.getPictureWidthInPixels(screenWidth: 393, scale: 3)
+
+        // Then the width is requested in pixels, not points
+        XCTAssertEqual(width, 1179)
+    }
+
+    func testGetPictureWidthInPixels_at2x() {
+        // Given a 375 pt wide screen at @2x
+        let width = OptimoveNotificationService.getPictureWidthInPixels(screenWidth: 375, scale: 2)
+
+        // Then
+        XCTAssertEqual(width, 750)
+    }
+
+    func testGetPictureWidthInPixels_roundsDownToWholePixel() {
+        // Given a fractional width: 320.5 pt at @3x is 961.5 px
+        let width = OptimoveNotificationService.getPictureWidthInPixels(screenWidth: 320.5, scale: 3)
+
+        // Then it is rounded down to a whole pixel
+        XCTAssertEqual(width, 961)
+    }
+
+    // MARK: - getImageDownloadConfiguration Tests
+
+    func testGetImageDownloadConfiguration_givesUpBeforeTheExtensionTimeLimit() {
+        // Given the configuration used to download the image
+        let configuration = OptimoveNotificationService.getImageDownloadConfiguration()
+
+        // Then the whole download is limited to 20 seconds, well within the extension's ~30 seconds
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 20)
+    }
 }
